@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>座席表メーカー</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #111;
+    --ink-light: #444;
+    --ink-faint: #888;
+    --paper: #fff;
+    --paper-warm: #f4f4f4;
+    --rule: #bbb;
+    --accent: #333;
+    --radius: 6px;
+    --font: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+  }
+
+  body { font-family: var(--font); background: var(--paper-warm); color: var(--ink); min-height: 100vh; }
+
+  /* ===== アプリシェル ===== */
+  #app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
+
+  #app-header {
+    grid-column: 1/-1; background: var(--ink); color: #fff;
+    padding: 13px 24px; display: flex; align-items: baseline; gap: 14px;
+  }
+  #app-header h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; }
+  #app-header span { font-size: 0.75rem; color: rgba(255,255,255,0.4); }
+
+  /* ===== サイドバー ===== */
+  #sidebar {
+    background: #f0ede8; border-right: 1px solid var(--rule);
+    padding: 20px 16px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  .panel { background: #fff; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+  .panel-head { background: var(--ink); color: #fff; padding: 8px 12px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; }
+  .panel-body { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+
+  label { font-size: 0.75rem; color: var(--ink-light); font-weight: 600; display: block; margin-bottom: 3px; }
+
+  input[type="number"], input[type="text"] {
+    width: 100%; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 4px;
+    font-size: 0.82rem; font-family: var(--font); background: var(--paper-warm); color: var(--ink); transition: border-color 0.15s;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+
+  .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .checkbox-row { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--ink-light); cursor: pointer; padding: 2px 0; }
+  .checkbox-row input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+
+  textarea { width: 100%; resize: vertical; min-height: 110px; font-size: 0.8rem; line-height: 1.7; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 4px; font-family: var(--font); background: var(--paper-warm); color: var(--ink); }
+  textarea:focus { outline: none; border-color: var(--accent); }
+
+  .hint { font-size: 0.72rem; color: var(--ink-faint); line-height: 1.6; padding: 5px 8px; background: var(--paper-warm); border-radius: 4px; border-left: 2px solid var(--rule); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: none; border-radius: var(--radius); font-size: 0.8rem; font-weight: 700; cursor: pointer; font-family: var(--font); letter-spacing: 0.04em; transition: all 0.15s; }
+  .btn-primary { background: var(--ink); color: #fff; }
+  .btn-primary:hover { background: #333; }
+  .btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--rule); }
+  .btn-outline:hover { background: var(--paper-warm); }
+  .btn-danger { background: #f0f0f0; color: #333; border: 1px solid #aaa; }
+  .btn-danger:hover { background: #e0e0e0; }
+  .btn-full { width: 100%; }
+
+  /* CSV */
+  #csv-drop { border: 2px dashed var(--rule); border-radius: var(--radius); padding: 16px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--paper-warm); }
+  #csv-drop:hover, #csv-drop.drag-over { border-color: var(--accent); background: #eee; }
+  #csv-drop p { font-size: 0.76rem; color: var(--ink-faint); margin-top: 4px; }
+  #csv-drop .icon { font-size: 1.5rem; }
+  #csv-status { font-size: 0.76rem; padding: 5px 9px; border-radius: 4px; display: none; }
+  #csv-status.ok { background: #eee; color: #222; border: 1px solid #aaa; display: block; }
+  #csv-status.err { background: #f5f5f5; color: #333; border: 1px solid #aaa; display: block; }
+
+  #status-bar { font-size: 0.72rem; color: var(--ink-faint); text-align: center; padding: 4px; border-top: 1px solid var(--rule); margin-top: auto; }
+
+  /* ===== メイン ===== */
+  #main { display: flex; flex-direction: column; background: #ccc; overflow: auto; }
+
+  /* ===== タブ ===== */
+  #tab-bar {
+    background: #fff; border-bottom: 1px solid var(--rule);
+    display: flex; align-items: stretch;
+    flex-shrink: 0;
+  }
+  .tab-btn {
+    padding: 10px 24px; font-size: 0.82rem; font-weight: 700; font-family: var(--font);
+    border: none; border-bottom: 3px solid transparent;
+    background: none; color: var(--ink-faint); cursor: pointer;
+    letter-spacing: 0.06em; transition: color 0.15s, border-color 0.15s;
+  }
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn.active { color: var(--ink); border-bottom-color: var(--ink); }
+
+  .tab-pane { display: none; flex: 1; overflow: auto; flex-direction: column; }
+  .tab-pane.active { display: flex; }
+
+  #toolbar { background: #fff; border-bottom: 1px solid var(--rule); padding: 9px 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+  .toolbar-label { font-size: 0.72rem; color: var(--ink-faint); font-weight: 600; letter-spacing: 0.06em; }
+  #zoom-display { font-size: 0.78rem; color: var(--ink-light); min-width: 38px; text-align: center; }
+
+  #preview-wrapper {
+    flex: 1; overflow: auto; padding: 28px;
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+  }
+
+  /* ===== ビューラベル ===== */
+  .view-label {
+    font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; color: #444;
+    padding: 4px 18px; background: #e0e0e0; border-radius: 12px;
+    margin-bottom: 10px; align-self: center;
+  }
+  .view-divider {
+    width: 900px; max-width: 100%; border: none; border-top: 2px dashed #aaa;
+    margin: 20px 0;
+  }
+
+  /* ===== 座席表本体 ===== */
+  .seating-sheet {
+    background: #fff;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.10), 0 8px 28px rgba(0,0,0,0.12);
+    transform-origin: top center;
+  }
+
+  .sheet-inner {
+    width: 960px;
+    height: 679px;
+    padding: 22px 26px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sheet-header { text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: 8px; flex-shrink: 0; }
+  .sheet-title { font-size: 1.1rem; font-weight: 800; letter-spacing: 0.1em; }
+  .sheet-meta { font-size: 0.7rem; color: var(--ink-faint); margin-top: 2px; }
+
+  .blackboard-bar {
+    background: #222; color: #fff; text-align: center;
+    padding: 5px 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.18em;
+    border-radius: 3px; flex-shrink: 0;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  .seat-grid-area {
+    flex: 1; display: grid; gap: 6px; min-height: 0;
+  }
+
+  .seat-cell {
+    border: 2px solid #555; border-radius: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 4px 3px;
+    background: #fff; transition: background 0.1s, border-color 0.1s;
+    cursor: pointer; user-select: none;
+  }
+  .seat-cell:hover { background: #eee; border-color: #333; }
+  .seat-cell.empty { background: var(--paper-warm); border-style: dashed; border-color: #aaa; cursor: default; }
+  .seat-cell.empty:hover { background: var(--paper-warm); border-color: #aaa; }
+  .seat-cell.blocked {
+    background: #e8e8e8;
+    border-style: dashed; border-color: #999;
+    cursor: pointer;
+    position: relative;
+  }
+  .seat-cell.blocked::after {
+    content: '×';
+    font-size: 1.2rem;
+    color: #aaa;
+    font-weight: 700;
+  }
+  .seat-cell.blocked:hover { background: #ddd; border-color: #666; }
+  .seat-cell.blocked:hover::after { color: #666; }
+
+  /* 空席指定モード中のハイライト */
+  body.block-mode .seat-cell.empty:not(.blocked) {
+    border-color: #e08000;
+    cursor: pointer;
+  }
+  body.block-mode .seat-cell.empty:not(.blocked):hover {
+    background: #fff3e0;
+    border-color: #e08000;
+  }
+
+  #btn-block-mode {
+    font-size: 0.8rem;
+  }
+  #btn-block-mode.active {
+    background: #e08000;
+    color: #fff;
+    border-color: #e08000;
+  }
+
+  /* 固定席 */
+  .seat-cell.pinned {
+    border: 2px solid #1a6bb5;
+    background: #e8f0fb;
+  }
+  .seat-cell.pinned:hover { background: #d0e4f7; border-color: #1255a0; }
+  .seat-pin-icon { font-size: 0.6rem; color: #1a6bb5; line-height: 1; margin-bottom: 1px; }
+
+  #btn-pin-mode { font-size: 0.8rem; }
+  #btn-pin-mode.active {
+    background: #1a6bb5;
+    color: #fff;
+    border-color: #1a6bb5;
+  }
+
+  body.pin-mode .seat-cell:not(.blocked):not(.pinned) {
+    outline: 2px dashed #1a6bb5;
+    cursor: crosshair;
+  }
+  body.pin-mode .seat-cell:not(.blocked):not(.pinned):hover {
+    background: #e8f0fb;
+  }
+
+  /* 固定席指定モーダル */
+  #pin-select {
+    width: 100%; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 4px;
+    font-size: 0.85rem; font-family: var(--font); background: var(--paper-warm); color: var(--ink);
+  }
+  #pin-select:focus { outline: none; border-color: #1a6bb5; }
+  .seat-cell.drag-over { background: #ddd; border-color: #333; border-width: 2.5px; }
+  .seat-cell.dragging { opacity: 0.35; }
+
+  .seat-num  { font-size: 0.85rem; color: #000; font-weight: 700; line-height: 1; margin-bottom: 4px; font-family: 'UDデジタル教科書体 NK-B', 'UD Digi Kyokasho NK-B', 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', sans-serif; }
+  .seat-kana { font-size: 0.75rem; color: #000; line-height: 1.2; margin-bottom: 2px; font-family: 'UDデジタル教科書体 NK-R', 'UD Digi Kyokasho NK-R', 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', sans-serif; }
+  .seat-name { font-size: 1.05rem; font-weight: 700; color: #000; line-height: 1.3; word-break: break-all; font-family: 'UDデジタル教科書体 NK-B', 'UD Digi Kyokasho NK-B', 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', sans-serif; }
+  .seat-cell.empty .seat-name { font-size: 0.65rem; font-weight: 400; color: var(--ink-faint); }
+
+  /* ===== ログ一覧 ===== */
+  #log-list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
+  .log-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 9px; border: 1px solid var(--rule); border-radius: 4px;
+    background: var(--paper-warm); cursor: pointer; transition: background 0.12s;
+  }
+  .log-item:hover { background: #e8e8e8; }
+  .log-info { flex: 1; min-width: 0; }
+  .log-title { font-size: 0.78rem; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-meta  { font-size: 0.68rem; color: var(--ink-faint); margin-top: 1px; }
+  .log-del   { background: none; border: none; cursor: pointer; color: #bbb; font-size: 1rem; padding: 0 2px; flex-shrink: 0; line-height: 1; }
+  .log-del:hover { color: #333; }
+  .log-empty { font-size: 0.73rem; color: var(--ink-faint); font-style: italic; padding: 6px 0; text-align: center; }
+
+  /* ===== モーダル ===== */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 200; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: #fff; border-radius: 8px; width: 380px; box-shadow: 0 8px 32px rgba(0,0,0,0.18); overflow: hidden; }
+  .modal-head { background: var(--ink); color: #fff; padding: 11px 16px; font-size: 0.82rem; font-weight: 700; }
+  .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 11px; }
+  .modal-foot { padding: 11px 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--rule); }
+
+  /* ===== 印刷 ===== */
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+
+    /* ページ全体リセット */
+    html, body {
+      background: #fff !important;
+      margin: 0 !important; padding: 0 !important;
+      width: auto !important; height: auto !important;
+      min-height: 0 !important;  /* vh由来の伸びを防ぐ */
+    }
+
+    /* UI要素をすべて非表示 */
+    #app-header, #sidebar, #tab-bar, #toolbar,
+    .modal-overlay, .view-label, .view-divider,
+    #status-bar { display: none !important; }
+
+    /* レイアウトをフラットに */
+    #app  { display: block !important; margin: 0 !important; padding: 0 !important; }
+    /* #main は flex column にして pane の描画順を order で制御する */
+    #main { display: flex !important; flex-direction: column !important; background: #fff !important;
+            margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+
+    /* タブペイン：両方表示・余白ゼロ */
+    .tab-pane {
+      display: block !important;
+      overflow: visible !important;
+      margin: 0 !important; padding: 0 !important;
+      width: auto !important; height: auto !important;
+    }
+
+    /* pane内のwrapperをフラット化 */
+    .tab-pane > div {
+      display: block !important;
+      padding: 0 !important; margin: 0 !important;
+      overflow: visible !important;
+      width: auto !important; height: auto !important;
+    }
+
+    /* 各シート：A4横1枚に余裕を持たせて配置（印刷可能領域 277×190mm に対して 5mm/4mm の余裕） */
+    .seating-sheet {
+      display: block !important;
+      box-shadow: none !important;
+      transform: none !important;
+      width: 272mm !important;
+      height: 186mm !important;
+      max-width: 100% !important;   /* フェイルセーフ */
+      max-height: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;  /* はみ出しを防ぐ保険 */
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    .sheet-inner {
+      width: 272mm !important;
+      height: 186mm !important;
+      max-width: 100% !important;
+      max-height: 100% !important;
+      padding: 3mm 4mm !important;
+      gap: 2mm !important;
+      box-sizing: border-box !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+
+    .seat-grid-area {
+      gap: 2mm !important;
+      flex: 1 1 0 !important;
+      min-height: 0 !important;
+      max-height: 100% !important;
+      overflow: hidden !important;
+    }
+
+    .seat-cell {
+      break-inside: avoid;
+      min-height: 0 !important;
+      border: 1.5px solid #333 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .seat-cell.empty   { border-style: dashed !important; border-color: #888 !important; }
+    .seat-cell.pinned  { background: #e8f0fb !important; border-color: #1a6bb5 !important; }
+    .seat-cell.blocked { background: #e8e8e8 !important; }
+
+    /* 1枚目（教師側=pane-s）→ 改ページ → 2枚目（生徒側=pane-t）。DOM順は pane-t → pane-s なので order で入れ替える。 */
+    #pane-s { order: 0 !important; page-break-after: always !important; break-after: always !important; }
+    #pane-t { order: 1 !important;
+              page-break-before: avoid !important; break-before: avoid !important;
+              page-break-after:  avoid !important; break-after:  avoid !important; }
+
+    /* フォントサイズ */
+    .sheet-header   { padding-bottom: 2mm !important; }
+    .sheet-title    { font-size: 12pt !important; }
+    .sheet-meta     { font-size:  7pt !important; }
+    .blackboard-bar { font-size:  8pt !important; padding: 1.5mm 0 !important; }
+    .seat-num       { font-size: 10pt !important; color: #000 !important; font-family: 'UDデジタル教科書体 NK-B', 'UD Digi Kyokasho NK-B', 'BIZ UDPGothic', sans-serif !important; }
+    .seat-kana      { font-size:  8pt !important; color: #000 !important; font-family: 'UDデジタル教科書体 NK-R', 'UD Digi Kyokasho NK-R', 'BIZ UDPGothic', sans-serif !important; }
+    .seat-name      { font-size: 13pt !important; color: #000 !important; font-family: 'UDデジタル教科書体 NK-B', 'UD Digi Kyokasho NK-B', 'BIZ UDPGothic', sans-serif !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="app-header">
+    <h1>座席表メーカー</h1>
+    <span>オフライン動作 — 生徒データはブラウザ外に送信されません</span>
+  </div>
+
+  <aside id="sidebar">
+
+    <div class="panel" data-sidebar="s">
+      <div class="panel-head">クラス情報</div>
+      <div class="panel-body">
+        <div>
+          <label>クラス名・タイトル</label>
+          <input type="text" id="class-name" placeholder="例: 2年A組">
+        </div>
+        <div>
+          <label>備考（日付など）</label>
+          <input type="text" id="class-note" placeholder="例: 2026年4月〜">
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="show-blackboard" checked>
+          <label for="show-blackboard" style="margin:0;cursor:pointer">黒板を表示</label>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="show-number" checked>
+          <label for="show-number" style="margin:0;cursor:pointer">出席番号を表示</label>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="show-kana" checked>
+          <label for="show-kana" style="margin:0;cursor:pointer">フリガナを表示</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" data-sidebar="s">
+      <div class="panel-head">座席配置</div>
+      <div class="panel-body">
+        <div class="input-row">
+          <div><label>列数（横）</label><input type="number" id="cols" value="6" min="1" max="12"></div>
+          <div><label>行数（縦）</label><input type="number" id="rows" value="5" min="1" max="10"></div>
+        </div>
+        <button class="btn btn-primary btn-full" onclick="applyGrid()">配置を適用</button>
+      </div>
+    </div>
+
+    <div class="panel" data-sidebar="s">
+      <div class="panel-head">生徒名簿（CSV）</div>
+      <div class="panel-body">
+        <div id="csv-drop" onclick="document.getElementById('csv-file').click()"
+          ondragover="event.preventDefault();this.classList.add('drag-over')"
+          ondragleave="this.classList.remove('drag-over')"
+          ondrop="handleDrop(event)">
+          <div class="icon">📄</div>
+          <strong style="font-size:0.8rem">クリックまたはドロップ</strong>
+          <p>CSVファイルを選択してください</p>
+        </div>
+        <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="loadCSV(this)">
+        <div id="csv-status"></div>
+        <div class="hint">推奨形式：<code>番号,氏名,フリガナ</code><br><code>番号,氏名</code> または <code>氏名</code> のみも可。<br>1行目がヘッダーの場合は自動スキップ。<br><br>⚠️ CSVは <strong>UTF-8</strong> で保存してください。Shift-JIS（Excelの既定）のままだと文字化けします。変換方法：Excelで「名前を付けて保存」→ファイル形式を「CSV UTF-8（コンマ区切り）」に変更。</div>
+        <button class="btn btn-outline btn-full" onclick="openManualInput()">手入力で登録</button>
+      </div>
+    </div>
+
+    <div class="panel" data-sidebar="t">
+      <div class="panel-head">固定席</div>
+      <div class="panel-body">
+        <button class="btn btn-outline btn-full" id="btn-pin-mode" onclick="togglePinMode()">固定席モード：OFF</button>
+        <div class="hint" style="font-size:0.69rem">
+          ONにすると座席をクリックして生徒を固定できます。固定席はランダム配置でも動きません。もう一度クリックで解除。
+        </div>
+        <button class="btn btn-danger btn-full" onclick="clearAllPinned()">固定席をすべて解除</button>
+      </div>
+    </div>
+
+    <div class="panel" data-sidebar="s">
+      <div class="panel-head">空席指定</div>
+      <div class="panel-body">
+        <button class="btn btn-outline btn-full" id="btn-block-mode" onclick="toggleBlockMode()">空席指定モード：OFF</button>
+        <div class="hint" style="font-size:0.69rem">
+          ONにすると、空いている座席をクリックして「固定空席」に設定できます。自動配置・くじ引きでもスキップされます。もう一度クリックで解除。
+        </div>
+        <button class="btn btn-danger btn-full" onclick="clearAllBlocked()">固定空席をすべて解除</button>
+      </div>
+    </div>
+
+    <div class="panel" data-sidebar="t">
+      <div class="panel-head">自動配置</div>
+      <div class="panel-body">
+        <button class="btn btn-primary btn-full" onclick="autoArrange('order')">出席番号順に配置</button>
+        <div>
+          <label>ランダム配置 BGM</label>
+          <select id="bgm-select" style="width:100%;padding:6px 9px;border:1px solid var(--rule);border-radius:4px;font-size:0.82rem;font-family:var(--font);background:var(--paper-warm);color:var(--ink);">
+            <option value="none" selected>なし</option>
+            <option value="upbeat">ポップ</option>
+            <option value="drumroll">ドラムロール</option>
+            <option value="fanfare">ファンファーレ</option>
+            <option value="suspense">サスペンス</option>
+            <option value="retro">レトロゲーム</option>
+          </select>
+        </div>
+        <button class="btn btn-outline btn-full" onclick="autoArrange('random')">ランダム配置</button>
+        <button class="btn btn-danger btn-full" onclick="clearSeats()">座席をリセット</button>
+      </div>
+    </div>
+
+    <div class="hint" data-sidebar="s" style="font-size:0.72rem;line-height:1.7">
+      <strong>操作方法</strong><br>
+      ドラッグ＆ドロップで座席を入れ替えできます。<br>
+      座席をクリックして個別編集も可能です。<br>
+      教師側・生徒側の2種類が同時に表示されます。
+    </div>
+
+    <div class="panel" data-sidebar="s">
+      <div class="panel-head">ログ保存 / 復元</div>
+      <div class="panel-body">
+        <div>
+          <label>ログ名（省略で自動）</label>
+          <input type="text" id="log-label" placeholder="例: 4月 第1回">
+        </div>
+        <button class="btn btn-primary btn-full" onclick="saveLog()">現在の配置を保存</button>
+        <div id="log-list"></div>
+        <div class="hint" style="font-size:0.69rem">
+          保存データはこのブラウザ内に残ります。最大20件。クリックで復元できます。
+        </div>
+      </div>
+    </div>
+
+    <div id="status-bar">生徒数: <span id="student-count">0</span> 名 / 座席数: <span id="seat-count">0</span></div>
+  </aside>
+
+  <main id="main">
+
+    <!-- タブバー -->
+    <div id="tab-bar">
+      <button class="tab-btn active" id="tab-s" onclick="switchTab('s')">教師側</button>
+      <button class="tab-btn" id="tab-t" onclick="switchTab('t')">生徒側</button>
+      <span style="flex:1"></span>
+      <div id="toolbar" style="border:none;padding:8px 18px;">
+        <span class="toolbar-label">表示</span>
+        <button class="btn btn-outline" style="padding:6px 12px;font-size:0.78rem" onclick="changeZoom(-0.1)">−</button>
+        <span id="zoom-display">100%</span>
+        <button class="btn btn-outline" style="padding:6px 12px;font-size:0.78rem" onclick="changeZoom(0.1)">＋</button>
+        <button class="btn btn-outline" style="padding:6px 12px;font-size:0.78rem" onclick="changeZoom(0,true)">リセット</button>
+        <button class="btn btn-primary" style="font-size:0.8rem;margin-left:8px" onclick="window.print()">印刷 / PDF保存（2枚）</button>
+      </div>
+    </div>
+
+    <!-- 生徒側タブ：黒板が上、通常順 -->
+    <div id="pane-t" class="tab-pane">
+      <div style="flex:1;overflow:auto;padding:28px;display:flex;flex-direction:column;align-items:center;">
+        <div id="sheet-t" class="seating-sheet">
+          <div class="sheet-inner">
+            <div class="sheet-header">
+              <div class="sheet-title" id="preview-title-t">クラス名を入力してください</div>
+              <div class="sheet-meta" id="preview-meta-t"></div>
+            </div>
+            <div class="blackboard-bar" id="bb-t">黒 板</div>
+            <div id="grid-t" class="seat-grid-area"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 教師側タブ：黒板が下、上下反転 -->
+    <div id="pane-s" class="tab-pane active">
+      <div style="flex:1;overflow:auto;padding:28px;display:flex;flex-direction:column;align-items:center;">
+        <div id="sheet-s" class="seating-sheet">
+          <div class="sheet-inner">
+            <div class="sheet-header">
+              <div class="sheet-title" id="preview-title-s">クラス名を入力してください</div>
+              <div class="sheet-meta" id="preview-meta-s"></div>
+            </div>
+            <div id="grid-s" class="seat-grid-area"></div>
+            <div class="blackboard-bar" id="bb-s">黒 板</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- 固定席指定モーダル -->
+<div class="modal-overlay" id="pin-modal">
+  <div class="modal">
+    <div class="modal-head" id="pin-modal-head">固定席を設定</div>
+    <div class="modal-body">
+      <div><label>この座席に固定する生徒</label>
+        <select id="pin-select"><option value="">（選択してください）</option></select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger" style="margin-right:auto" id="pin-clear-btn" onclick="unpinCell()">固定を解除</button>
+      <button class="btn btn-outline" onclick="closePinModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="savePinModal()" style="background:#1a6bb5;border-color:#1a6bb5">固定する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手入力モーダル -->
+<div class="modal-overlay" id="manual-modal">
+  <div class="modal">
+    <div class="modal-head">生徒名を手入力</div>
+    <div class="modal-body">
+      <div class="hint">1行1名。形式：<code>番号,氏名,フリガナ</code> または <code>番号,氏名</code> または <code>氏名</code></div>
+      <textarea id="manual-input" placeholder="1,山田太郎,ヤマダタロウ&#10;2,鈴木花子,スズキハナコ&#10;3,佐藤一郎,サトウイチロウ"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeManualInput()">キャンセル</button>
+      <button class="btn btn-primary" onclick="applyManualInput()">登録</button>
+    </div>
+  </div>
+</div>
+
+<!-- 座席編集モーダル -->
+<div class="modal-overlay" id="cell-modal">
+  <div class="modal">
+    <div class="modal-head" id="cell-modal-head">座席を編集</div>
+    <div class="modal-body">
+      <div><label>出席番号</label><input type="number" id="cell-num" min="0" placeholder="（なし）"></div>
+      <div><label>フリガナ</label><input type="text" id="cell-kana" placeholder="（なし）"></div>
+      <div><label>氏名</label><input type="text" id="cell-name" placeholder="（空席）"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger" style="margin-right:auto" onclick="clearCell()">この座席を空にする</button>
+      <button class="btn btn-outline" onclick="closeCellModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveCellModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let state = {
+  cols: 6, rows: 5,
+  students: [],
+  seats: [],        // [r][c] = {num,name,kana}|null  ← 教師側視点で保持
+  blocked: [],      // [r][c] = true|false  ← 固定空席フラグ
+  pinned: [],       // [r][c] = true|false  ← 固定席フラグ
+  showNumber: true,
+  showKana: true,
+  showBlackboard: true,
+};
+let editingCell = null;  // {r, c}  ← 常に教師側視点のr,c
+let dragSource = null;
+let zoom = 1.0;
+let isBlockMode = false;
+let isPinMode = false;
+let pinningCell = null; // {r, c}
+
+// ===== 空席指定モード =====
+function toggleBlockMode() {
+  isBlockMode = !isBlockMode;
+  if (isBlockMode && isPinMode) { isPinMode = false; document.getElementById('btn-pin-mode').textContent = '固定席モード：OFF'; document.getElementById('btn-pin-mode').classList.remove('active'); document.body.classList.remove('pin-mode'); }
+  const btn = document.getElementById('btn-block-mode');
+  btn.textContent = `空席指定モード：${isBlockMode ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', isBlockMode);
+  document.body.classList.toggle('block-mode', isBlockMode);
+}
+
+function clearAllBlocked() {
+  state.blocked = Array.from({ length: state.rows }, () => Array.from({ length: state.cols }, () => false));
+  renderBothGrids();
+}
+
+// ===== 固定席モード =====
+function togglePinMode() {
+  isPinMode = !isPinMode;
+  if (isPinMode && isBlockMode) { isBlockMode = false; document.getElementById('btn-block-mode').textContent = '空席指定モード：OFF'; document.getElementById('btn-block-mode').classList.remove('active'); document.body.classList.remove('block-mode'); }
+  const btn = document.getElementById('btn-pin-mode');
+  btn.textContent = `固定席モード：${isPinMode ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', isPinMode);
+  document.body.classList.toggle('pin-mode', isPinMode);
+}
+
+function clearAllPinned() {
+  state.pinned = Array.from({ length: state.rows }, () => Array.from({ length: state.cols }, () => false));
+  renderBothGrids();
+}
+
+function openPinModal(r, c) {
+  pinningCell = { r, c };
+  const current = state.seats[r][c];
+  const isPinned = state.pinned[r][c];
+
+  document.getElementById('pin-modal-head').textContent = `固定席を設定（${r + 1}行 ${c + 1}列）`;
+
+  // 固定されていない生徒リストを生成（現在この席にいる生徒は先頭に）
+  const sel = document.getElementById('pin-select');
+  sel.innerHTML = '<option value="">（選択してください）</option>';
+  state.students.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.num;
+    opt.textContent = `${s.num}. ${s.name}`;
+    if (current && current.num === s.num) opt.selected = true;
+    sel.appendChild(opt);
+  });
+
+  // 解除ボタンは固定席のときだけ有効
+  document.getElementById('pin-clear-btn').style.display = isPinned ? '' : 'none';
+
+  document.getElementById('pin-modal').classList.add('open');
+}
+
+function closePinModal() {
+  document.getElementById('pin-modal').classList.remove('open');
+  pinningCell = null;
+}
+
+function savePinModal() {
+  if (!pinningCell) return;
+  const { r, c } = pinningCell;
+  const num = parseInt(document.getElementById('pin-select').value);
+  if (isNaN(num)) { alert('生徒を選択してください。'); return; }
+  const student = state.students.find(s => s.num === num);
+  if (!student) return;
+
+  // 同じ生徒が別の席にいたら移動（その席を空にする）
+  for (let rr = 0; rr < state.rows; rr++)
+    for (let cc = 0; cc < state.cols; cc++)
+      if ((rr !== r || cc !== c) && state.seats[rr][cc]?.num === num)
+        state.seats[rr][cc] = null;
+
+  state.seats[r][c]  = student;
+  state.pinned[r][c] = true;
+  closePinModal();
+  renderBothGrids();
+}
+
+function unpinCell() {
+  if (!pinningCell) return;
+  const { r, c } = pinningCell;
+  state.pinned[r][c] = false;
+  closePinModal();
+  renderBothGrids();
+}
+
+// ===== 初期化 =====
+window.addEventListener('DOMContentLoaded', () => {
+  initSeats();
+  renderAll();
+  bindInputs();
+  renderLogList();
+  updateSidebarVisibility();
+});
+
+function bindInputs() {
+  document.getElementById('class-name').addEventListener('input', updateHeader);
+  document.getElementById('class-note').addEventListener('input', updateHeader);
+  document.getElementById('show-blackboard').addEventListener('change', e => {
+    state.showBlackboard = e.target.checked;
+    updateBlackboardVis();
+  });
+  document.getElementById('show-number').addEventListener('change', e => { state.showNumber = e.target.checked; renderBothGrids(); });
+  document.getElementById('show-kana').addEventListener('change', e => { state.showKana = e.target.checked; renderBothGrids(); });
+}
+
+function updateHeader() {
+  const title = document.getElementById('class-name').value || 'クラス名を入力してください';
+  const note  = document.getElementById('class-note').value;
+  // 両方のシートに反映
+  document.getElementById('preview-title-t').textContent = title;
+  document.getElementById('preview-meta-t').textContent  = note;
+  document.getElementById('preview-title-s').textContent = title;
+  document.getElementById('preview-meta-s').textContent  = note;
+}
+
+function updateBlackboardVis() {
+  const show = state.showBlackboard;
+  document.getElementById('bb-t').style.display = show ? '' : 'none';
+  document.getElementById('bb-s').style.display = show ? '' : 'none';
+}
+
+// ===== グリッド =====
+function initSeats() {
+  state.cols  = parseInt(document.getElementById('cols').value) || 6;
+  state.rows  = parseInt(document.getElementById('rows').value) || 5;
+  state.seats   = Array.from({ length: state.rows }, () => Array.from({ length: state.cols }, () => null));
+  state.blocked = Array.from({ length: state.rows }, () => Array.from({ length: state.cols }, () => false));
+  state.pinned  = Array.from({ length: state.rows }, () => Array.from({ length: state.cols }, () => false));
+}
+
+function applyGrid() {
+  const nc = parseInt(document.getElementById('cols').value) || 6;
+  const nr = parseInt(document.getElementById('rows').value) || 5;
+  const old = state.seats;
+  const oldB = state.blocked;
+  const oldP = state.pinned;
+  state.cols = nc; state.rows = nr;
+  state.seats   = Array.from({ length: nr }, (_, r) =>
+    Array.from({ length: nc }, (_, c) => (old[r] ? (old[r][c] ?? null) : null))
+  );
+  state.blocked = Array.from({ length: nr }, (_, r) =>
+    Array.from({ length: nc }, (_, c) => (oldB[r] ? (oldB[r][c] ?? false) : false))
+  );
+  state.pinned  = Array.from({ length: nr }, (_, r) =>
+    Array.from({ length: nc }, (_, c) => (oldP[r] ? (oldP[r][c] ?? false) : false))
+  );
+  renderAll();
+}
+
+// ===== 描画 =====
+function renderAll() {
+  renderBothGrids();
+  updateHeader();
+  updateStudentCount();
+  updateBlackboardVis();
+}
+
+// 教師側・生徒側の両グリッドを描画
+function renderBothGrids() {
+  renderSingleGrid('grid-t', false); // 教師側：通常順
+  renderSingleGrid('grid-s', true);  // 生徒側：上下反転
+}
+
+/**
+ * @param {string} gridId  - 描画先グリッドのID
+ * @param {boolean} flip   - 行を上下反転するか（生徒側）
+ */
+function renderSingleGrid(gridId, flip) {
+  const grid = document.getElementById(gridId);
+  grid.style.gridTemplateColumns = `repeat(${state.cols}, 1fr)`;
+  grid.style.gridTemplateRows    = `repeat(${state.rows}, 1fr)`;
+  grid.innerHTML = '';
+
+  // flip=true のとき行・列ともに逆順（生徒側から見た配置）
+  const rowOrder = flip
+    ? Array.from({ length: state.rows }, (_, i) => state.rows - 1 - i)
+    : Array.from({ length: state.rows }, (_, i) => i);
+
+  const colOrder = flip
+    ? Array.from({ length: state.cols }, (_, i) => state.cols - 1 - i)
+    : Array.from({ length: state.cols }, (_, i) => i);
+
+  for (const r of rowOrder) {
+    for (const c of colOrder) {
+      const s = state.seats[r][c];
+      const isBlocked = state.blocked[r][c];
+      const isPinned  = state.pinned[r][c];
+      const cell = document.createElement('div');
+      cell.className = 'seat-cell'
+        + (s ? '' : ' empty')
+        + (isBlocked ? ' blocked' : '')
+        + (isPinned && !flip ? ' pinned' : '');  // 🔒スタイルは教師側のみ
+      // data属性は常に教師側視点の r,c を保存する
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.dataset.grid = gridId;
+      cell.draggable = !!s && !isBlocked && !isPinned;
+
+      if (s && !isBlocked) {
+        if (isPinned && !flip) {
+          // 🔒は教師側（flip=false）のみ表示
+          const pin = document.createElement('div'); pin.className = 'seat-pin-icon'; pin.textContent = '🔒'; cell.appendChild(pin);
+        }
+        if (state.showNumber && s.num) {
+          const el = document.createElement('div'); el.className = 'seat-num'; el.textContent = s.num; cell.appendChild(el);
+        }
+        if (state.showKana && s.kana) {
+          const el = document.createElement('div'); el.className = 'seat-kana'; el.textContent = s.kana; cell.appendChild(el);
+        }
+        const el = document.createElement('div'); el.className = 'seat-name'; el.textContent = s.name; cell.appendChild(el);
+      } else if (!isBlocked) {
+        const el = document.createElement('div'); el.className = 'seat-name'; el.textContent = '─'; cell.appendChild(el);
+      }
+
+      cell.addEventListener('click', () => {
+        if (isPinMode && !isBlocked) {
+          // 固定席モード：生徒選択モーダルを開く
+          openPinModal(r, c);
+        } else if (isBlockMode && !s) {
+          // 空席指定モード：固定空席トグル
+          state.blocked[r][c] = !state.blocked[r][c];
+          renderBothGrids();
+        } else if (!isPinMode && !isBlockMode && !isBlocked) {
+          openCellModal(r, c);
+        }
+      });
+      cell.addEventListener('dragstart', onDragStart);
+      cell.addEventListener('dragover',  onDragOver);
+      cell.addEventListener('dragleave', onDragLeave);
+      cell.addEventListener('drop',      onDrop);
+      cell.addEventListener('dragend',   onDragEnd);
+      grid.appendChild(cell);
+    }
+  }
+}
+
+// ===== CSV =====
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('csv-drop').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) parseCSVFile(file);
+}
+function loadCSV(input) {
+  const file = input.files[0];
+  if (file) parseCSVFile(file);
+  input.value = '';
+}
+function parseCSVFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => parseCSVText(e.target.result);
+  reader.readAsText(file, 'UTF-8');
+}
+function parseCSVText(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  const students = [];
+  let skippedHeader = false;
+  for (const line of lines) {
+    const parts = splitCSVLine(line);
+    if (parts.length >= 3) {
+      const num = parseInt(parts[0]);
+      if (!isNaN(num)) { students.push({ num, name: parts[1], kana: parts[2] }); }
+      else { if (!skippedHeader) { skippedHeader = true; continue; } students.push({ num: students.length + 1, name: parts[0], kana: parts[1] }); }
+    } else if (parts.length === 2) {
+      const num = parseInt(parts[0]);
+      if (!isNaN(num)) { students.push({ num, name: parts[1], kana: '' }); }
+      else { if (!skippedHeader) { skippedHeader = true; continue; } students.push({ num: students.length + 1, name: parts[0], kana: parts[1] }); }
+    } else if (parts.length === 1 && parts[0]) {
+      if (!skippedHeader && !isNaN(parseInt(parts[0]))) { skippedHeader = true; continue; }
+      students.push({ num: students.length + 1, name: parts[0], kana: '' });
+    }
+  }
+  if (students.length === 0) { showCSVStatus('読み込みに失敗しました。形式を確認してください。', false); return; }
+  state.students = students;
+  showCSVStatus(`${students.length} 名を読み込みました`, true);
+  updateStudentCount();
+}
+function splitCSVLine(line) {
+  const result = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { if (inQ && line[i+1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+    else if (ch === ',' && !inQ) { result.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  result.push(cur.trim());
+  return result;
+}
+function showCSVStatus(msg, ok) {
+  const el = document.getElementById('csv-status');
+  el.textContent = msg; el.className = ok ? 'ok' : 'err';
+}
+
+// ===== 自動配置 =====
+function autoArrange(mode) {
+  if (state.students.length === 0) { alert('先に生徒名簿を読み込んでください。'); return; }
+
+  // 固定席にいる生徒の番号を収集（通常配置ループで重複配置されるのを防ぐ）
+  const pinnedNums = new Set();
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      if (state.pinned[r][c] && state.seats[r][c]) {
+        pinnedNums.add(state.seats[r][c].num);
+      }
+    }
+  }
+
+  // 固定席にいる生徒を除外してlistを作成
+  let list = state.students.filter(s => !pinnedNums.has(s.num));
+
+  if (mode === 'random') {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  } else {
+    list.sort((a, b) => a.num - b.num);
+  }
+  // blocked・pinnedはそのまま維持し、それ以外をリセット
+  state.seats = Array.from({ length: state.rows }, (_, r) =>
+    Array.from({ length: state.cols }, (_, c) =>
+      state.pinned[r][c] ? state.seats[r][c] : null  // 固定席は現在の生徒を保持
+    )
+  );
+  let idx = 0;
+  for (let c = 0; c < state.cols && idx < list.length; c++)
+    for (let r = 0; r < state.rows && idx < list.length; r++) {
+      if (!state.blocked[r][c] && !state.pinned[r][c]) state.seats[r][c] = list[idx++];
+    }
+
+  if (mode === 'random') {
+    rouletteAnimate();
+  } else {
+    renderBothGrids();
+  }
+}
+
+// ===== ルーレットBGM (Web Audio API) =====
+let rouletteBgmCtx = null;
+
+// ── 共通ユーティリティ ──
+function makeNoise(ctx, dur) {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+function playNoise(ctx, dest, dur, freqHP, vol, time) {
+  const src = ctx.createBufferSource();
+  src.buffer = makeNoise(ctx, dur);
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'highpass'; filt.frequency.value = freqHP;
+  const env = ctx.createGain();
+  src.connect(filt); filt.connect(env); env.connect(dest);
+  env.gain.setValueAtTime(vol, time);
+  env.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  src.start(time); src.stop(time + dur + 0.01);
+}
+function playTone(ctx, dest, type, freq, vol, attack, decay, time) {
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  osc.connect(env); env.connect(dest);
+  env.gain.setValueAtTime(0, time);
+  env.gain.linearRampToValueAtTime(vol, time + attack);
+  env.gain.exponentialRampToValueAtTime(0.001, time + attack + decay);
+  osc.start(time); osc.stop(time + attack + decay + 0.01);
+}
+function playKick(ctx, dest, time) {
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.connect(env); env.connect(dest);
+  osc.frequency.setValueAtTime(120, time);
+  osc.frequency.exponentialRampToValueAtTime(40, time + 0.12);
+  env.gain.setValueAtTime(0.9, time);
+  env.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+  osc.start(time); osc.stop(time + 0.22);
+}
+
+// ── BGM本体 5種 ──
+function bgm_upbeat(ctx, dest, duration) {
+  // ポップ：明るいビート＋メロディ（既存）
+  const bpm = 140, beat = 60 / bpm;
+  const bars = Math.ceil(duration / beat);
+  const now = ctx.currentTime;
+  const melody = [523,587,659,698,784,880,988,1047];
+  for (let b = 0; b < bars; b++) {
+    const t = now + b * beat;
+    if (b % 2 === 0) playKick(ctx, dest, t);
+    if (b % 2 === 1) playNoise(ctx, dest, 0.15, 200, 0.55, t);
+    playNoise(ctx, dest, 0.05, 8000, 0.4, t);
+    playNoise(ctx, dest, 0.05, 8000, 0.24, t + beat * 0.5);
+    playTone(ctx, dest, 'triangle', melody[b % melody.length], 0.5, 0.02, beat * 0.8, t);
+  }
+}
+
+function bgm_drumroll(ctx, dest, duration) {
+  // ドラムロール：一定テンポ・重厚・クレッシェンド
+  const now = ctx.currentTime;
+  const interval = 0.055; // 速さ調整（小さいほど速い）
+
+  for (let i = 0; ; i++) {
+    const t = now + i * interval;
+    if (t >= now + duration - 0.1) break;
+
+    const progress = (t - now) / duration; // 0→1
+    const vol = 0.15 + progress * 0.75;    // 小さく始まり大きく終わる
+
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.06, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let j = 0; j < data.length; j++)
+      data[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / data.length, 1.5);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const lopass = ctx.createBiquadFilter();
+    lopass.type = 'lowshelf'; lopass.frequency.value = 400; lopass.gain.value = 10;
+
+    const env = ctx.createGain();
+    src.connect(lopass); lopass.connect(env); env.connect(dest);
+    env.gain.setValueAtTime(vol, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.start(t); src.stop(t + 0.07);
+  }
+
+  // 低音ドローン（胴鳴り感）・こちらもクレッシェンド
+  const drone = ctx.createOscillator();
+  const dEnv  = ctx.createGain();
+  drone.type = 'sine'; drone.frequency.value = 80;
+  drone.connect(dEnv); dEnv.connect(dest);
+  dEnv.gain.setValueAtTime(0.0,  now);
+  dEnv.gain.linearRampToValueAtTime(0.04, now + 0.3);
+  dEnv.gain.linearRampToValueAtTime(0.14, now + duration - 0.15);
+  dEnv.gain.linearRampToValueAtTime(0.0,  now + duration);
+  drone.start(now); drone.stop(now + duration + 0.1);
+
+  // 締め：バスドラ＋シンバル
+  playKick(ctx, dest, now + duration - 0.08);
+  playNoise(ctx, dest, 0.4, 3000, 0.7, now + duration - 0.08);
+}
+
+function bgm_fanfare(ctx, dest, duration) {
+  // ファンファーレ：金管風の上昇和音フレーズを繰り返す
+  const now = ctx.currentTime;
+  const pattern = [
+    [392, 0.0], [523, 0.15], [659, 0.30], [784, 0.45],
+    [659, 0.65], [784, 0.80], [1047,1.05],
+  ];
+  const repeat = Math.ceil(duration / 1.4);
+  for (let r = 0; r < repeat; r++) {
+    const offset = r * 1.4;
+    pattern.forEach(([freq, dt]) => {
+      const t = now + offset + dt;
+      if (t >= now + duration) return;
+      playTone(ctx, dest, 'sawtooth', freq,     0.3, 0.01, 0.18, t);
+      playTone(ctx, dest, 'sawtooth', freq*1.25,0.2, 0.01, 0.18, t);
+      playTone(ctx, dest, 'square',   freq*1.5, 0.12,0.01, 0.18, t);
+    });
+  }
+}
+
+function bgm_suspense(ctx, dest, duration) {
+  // サスペンス：低いドローン＋不規則なパルス
+  const now = ctx.currentTime;
+
+  // 低音ドローン
+  const drone = ctx.createOscillator();
+  const dEnv  = ctx.createGain();
+  drone.type = 'sawtooth'; drone.frequency.value = 55;
+  drone.connect(dEnv); dEnv.connect(dest);
+  dEnv.gain.setValueAtTime(0, now);
+  dEnv.gain.linearRampToValueAtTime(0.18, now + 0.3);
+  dEnv.gain.linearRampToValueAtTime(0.18, now + duration - 0.4);
+  dEnv.gain.linearRampToValueAtTime(0, now + duration);
+  drone.start(now); drone.stop(now + duration + 0.1);
+
+  // ビブラート的な不安音
+  const trem = ctx.createOscillator();
+  const tEnv = ctx.createGain();
+  trem.type = 'sine'; trem.frequency.value = 110;
+  trem.connect(tEnv); tEnv.connect(dest);
+  tEnv.gain.setValueAtTime(0, now);
+  tEnv.gain.linearRampToValueAtTime(0.08, now + 0.5);
+  tEnv.gain.linearRampToValueAtTime(0.22, now + duration - 0.3);
+  tEnv.gain.linearRampToValueAtTime(0, now + duration);
+  trem.frequency.setValueAtTime(110, now);
+  trem.frequency.linearRampToValueAtTime(220, now + duration);
+  trem.start(now); trem.stop(now + duration + 0.1);
+
+  // 不規則なティック音
+  const ticks = [0.2,0.5,0.9,1.1,1.6,1.9,2.3,2.8,3.0,3.1,3.2,3.3,3.35,3.4,3.45];
+  ticks.forEach(dt => {
+    if (dt < duration) playNoise(ctx, dest, 0.04, 4000, 0.25 + dt/duration*0.4, now + dt);
+  });
+}
+
+function bgm_retro(ctx, dest, duration) {
+  // レトロゲーム：矩形波のアルペジオ
+  const now = ctx.currentTime;
+  const bpm = 180, beat = 60 / bpm;
+  // Cメジャーペンタ
+  const scale = [262,330,392,523,659,784,1047,784,659,523,392,330];
+  const bars = Math.ceil(duration / beat);
+  for (let b = 0; b < bars; b++) {
+    const t = now + b * beat;
+    if (t >= now + duration) break;
+    const note = scale[b % scale.length];
+    playTone(ctx, dest, 'square', note,      0.25, 0.005, beat*0.6, t);
+    playTone(ctx, dest, 'square', note*0.5,  0.12, 0.005, beat*0.6, t);
+    // バスライン（低音）
+    if (b % 4 === 0) playTone(ctx, dest, 'square', 131, 0.18, 0.005, beat*0.9, t);
+    if (b % 4 === 2) playTone(ctx, dest, 'square', 165, 0.14, 0.005, beat*0.9, t);
+    // ノイズパーカッション
+    if (b % 2 === 0) playNoise(ctx, dest, 0.04, 6000, 0.2, t);
+  }
+}
+
+// ── 起動・停止 ──
+function startRouletteBGM() {
+  const type = document.getElementById('bgm-select')?.value || 'upbeat';
+  if (type === 'none') return;
+  try {
+    rouletteBgmCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = rouletteBgmCtx;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.22, ctx.currentTime);
+    master.connect(ctx.destination);
+    const duration = 3.5;
+    ({ upbeat: bgm_upbeat, drumroll: bgm_drumroll, fanfare: bgm_fanfare,
+       suspense: bgm_suspense, retro: bgm_retro })[type](ctx, master, duration);
+    // フェードアウト
+    master.gain.setValueAtTime(0.22, ctx.currentTime + duration - 0.4);
+    master.gain.linearRampToValueAtTime(0.0, ctx.currentTime + duration);
+  } catch(e) {}
+}
+
+function stopRouletteBGM() {
+  if (!rouletteBgmCtx) return;
+  try {
+    const ctx = rouletteBgmCtx;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.connect(ctx.destination);
+    // 決定音：明るい上昇アルペジオ（共通）
+    [523, 659, 784, 1047].forEach((freq, i) => {
+      playTone(ctx, gain, 'triangle', freq, 0.5, 0.02, 0.4, ctx.currentTime + i * 0.07);
+    });
+    setTimeout(() => { try { rouletteBgmCtx.close(); } catch(e){} rouletteBgmCtx = null; }, 700);
+  } catch(e) { rouletteBgmCtx = null; }
+}
+
+// ===== ルーレット演出 =====
+function rouletteAnimate() {
+  const DURATION = 3500;   // 全体の長さ (ms)
+  const FPS      = 18;     // パラパラの速さ
+  const interval = 1000 / FPS;
+  const finalSeats = JSON.parse(JSON.stringify(state.seats));
+
+  // BGM開始
+  startRouletteBGM();
+
+  // ボタンを一時無効化
+  const btn = document.querySelector('[onclick="autoArrange(\'random\')"]');
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+
+  const start = performance.now();
+
+  // パラパラフェーズ
+  const timer = setInterval(() => {
+    const elapsed = performance.now() - start;
+    const progress = Math.min(elapsed / DURATION, 1);
+
+    // 各グリッドのセルに仮の値を流し込む（番号・フリガナ・氏名すべて）
+    ['grid-t', 'grid-s'].forEach(gridId => {
+      const cells = document.getElementById(gridId).querySelectorAll('.seat-cell:not(.blocked)');
+      cells.forEach(cell => {
+        const r = +cell.dataset.r, c = +cell.dataset.c;
+        const final = finalSeats[r][c];
+        if (!final) return; // 空席はスキップ
+
+        const settle = Math.random() < progress * 0.4;
+        const dummy  = state.students[Math.floor(Math.random() * state.students.length)];
+
+        const numEl  = cell.querySelector('.seat-num');
+        const kanaEl = cell.querySelector('.seat-kana');
+        const nameEl = cell.querySelector('.seat-name');
+
+        if (numEl) {
+          numEl.textContent  = settle ? final.num  : (dummy.num  ?? '');
+          numEl.style.opacity = settle ? String(0.5 + progress * 0.5) : '1';
+        }
+        if (kanaEl) {
+          kanaEl.textContent  = settle ? final.kana : (dummy.kana ?? '');
+          kanaEl.style.opacity = settle ? String(0.5 + progress * 0.5) : '1';
+        }
+        if (nameEl) {
+          nameEl.textContent  = settle ? final.name : dummy.name;
+          nameEl.style.opacity = settle ? String(0.5 + progress * 0.5) : '1';
+        }
+      });
+    });
+
+    if (progress >= 1) {
+      clearInterval(timer);
+      // 確定：フラッシュしてから本来の状態で描画
+      flashAndSettle(finalSeats, btn);
+    }
+  }, interval);
+}
+
+function flashAndSettle(finalSeats, btn) {
+  // 全セルを一瞬ハイライト
+  ['grid-t', 'grid-s'].forEach(gridId => {
+    const cells = document.getElementById(gridId).querySelectorAll('.seat-cell:not(.blocked)');
+    cells.forEach(cell => {
+      cell.style.transition = 'background 0.15s';
+      cell.style.background = '#333';
+      const nameEl = cell.querySelector('.seat-name');
+      if (nameEl) { nameEl.style.color = '#fff'; nameEl.style.opacity = '1'; }
+    });
+  });
+
+  setTimeout(() => {
+    // stateを確定値に上書きしてから通常描画
+    state.seats = finalSeats;
+    renderBothGrids();
+
+    // BGM停止・決定音
+    stopRouletteBGM();
+
+    // ボタン復元
+    if (btn) { btn.disabled = false; btn.textContent = 'ランダム配置'; }
+  }, 180);
+}
+
+function clearSeats() {
+  // blocked・pinnedは維持したままseatsだけリセット（固定席の生徒は残す）
+  state.seats = Array.from({ length: state.rows }, (_, r) =>
+    Array.from({ length: state.cols }, (_, c) =>
+      state.pinned[r][c] ? state.seats[r][c] : null
+    )
+  );
+  renderBothGrids();
+}
+
+// ===== ドラッグ&ドロップ（教師側・生徒側どちらからでも同じstate操作） =====
+function onDragStart(e) {
+  const r = +this.dataset.r, c = +this.dataset.c;
+  if (!state.seats[r][c]) { e.preventDefault(); return; }
+  dragSource = { r, c };
+  this.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+function onDragOver(e)  { e.preventDefault(); this.classList.add('drag-over'); }
+function onDragLeave()  { this.classList.remove('drag-over'); }
+function onDrop(e) {
+  e.preventDefault(); this.classList.remove('drag-over');
+  if (!dragSource) return;
+  const tr = +this.dataset.r, tc = +this.dataset.c;
+  if (tr === dragSource.r && tc === dragSource.c) return;
+  if (state.blocked[tr][tc]) return; // 固定空席にはドロップ不可
+  if (state.pinned[tr][tc]) return;  // 固定席にはドロップ不可
+  const tmp = state.seats[tr][tc];
+  state.seats[tr][tc] = state.seats[dragSource.r][dragSource.c];
+  state.seats[dragSource.r][dragSource.c] = tmp;
+  dragSource = null;
+  renderBothGrids();
+}
+function onDragEnd() { this.classList.remove('dragging'); dragSource = null; }
+
+// ===== 座席編集モーダル =====
+function openCellModal(r, c) {
+  editingCell = { r, c };
+  const s = state.seats[r][c];
+  document.getElementById('cell-modal-head').textContent = `座席を編集（${r + 1}行 ${c + 1}列）`;
+  document.getElementById('cell-num').value  = s?.num  ?? '';
+  document.getElementById('cell-kana').value = s?.kana ?? '';
+  document.getElementById('cell-name').value = s?.name ?? '';
+  document.getElementById('cell-modal').classList.add('open');
+  document.getElementById('cell-name').focus();
+}
+function closeCellModal() { document.getElementById('cell-modal').classList.remove('open'); editingCell = null; }
+function saveCellModal() {
+  if (!editingCell) return;
+  const num  = parseInt(document.getElementById('cell-num').value) || null;
+  const kana = document.getElementById('cell-kana').value.trim();
+  const name = document.getElementById('cell-name').value.trim();
+  state.seats[editingCell.r][editingCell.c] = name ? { num, kana, name } : null;
+  closeCellModal(); renderBothGrids();
+}
+function clearCell() {
+  if (!editingCell) return;
+  state.seats[editingCell.r][editingCell.c] = null;
+  closeCellModal(); renderBothGrids();
+}
+
+// ===== 手入力モーダル =====
+function openManualInput() {
+  document.getElementById('manual-input').value = '';
+  document.getElementById('manual-modal').classList.add('open');
+  document.getElementById('manual-input').focus();
+}
+function closeManualInput() { document.getElementById('manual-modal').classList.remove('open'); }
+function applyManualInput() { parseCSVText(document.getElementById('manual-input').value); closeManualInput(); }
+
+// ===== ログ保存・復元 =====
+const LOG_KEY = 'seating_logs_v1';
+const LOG_MAX = 20;
+
+function getLogs() {
+  try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function saveLogs(logs) {
+  localStorage.setItem(LOG_KEY, JSON.stringify(logs));
+}
+
+function saveLog() {
+  const className = document.getElementById('class-name').value.trim();
+  const note      = document.getElementById('class-note').value.trim();
+  const label     = document.getElementById('log-label').value.trim();
+
+  const now   = new Date();
+  const dateStr = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const title = label || (className ? `${className}${note ? '　'+note : ''}` : `保存 ${dateStr}`);
+
+  const entry = {
+    id: Date.now(),
+    title,
+    savedAt: dateStr,
+    className,
+    note,
+    cols:       state.cols,
+    rows:       state.rows,
+    students:   JSON.parse(JSON.stringify(state.students)),
+    seats:      JSON.parse(JSON.stringify(state.seats)),
+    blocked:    JSON.parse(JSON.stringify(state.blocked)),
+    pinned:     JSON.parse(JSON.stringify(state.pinned)),
+    showNumber: state.showNumber,
+    showKana:   state.showKana,
+    showBlackboard: state.showBlackboard,
+    // メタ：配置の概要（ランダム配置の履歴として使える）
+    summary: `${state.cols}列×${state.rows}行・${state.students.length}名`,
+  };
+
+  const logs = getLogs();
+  logs.unshift(entry);            // 新しいものを先頭に
+  if (logs.length > LOG_MAX) logs.splice(LOG_MAX);
+  saveLogs(logs);
+
+  document.getElementById('log-label').value = '';
+  renderLogList();
+
+  // 簡易フィードバック
+  const btn = document.querySelector('[onclick="saveLog()"]');
+  const orig = btn.textContent;
+  btn.textContent = '✓ 保存しました';
+  setTimeout(() => { btn.textContent = orig; }, 1500);
+}
+
+function restoreLog(id) {
+  const logs = getLogs();
+  const entry = logs.find(l => l.id === id);
+  if (!entry) return;
+
+  if (!confirm(`「${entry.title}」を復元しますか？\n現在の配置は上書きされます。`)) return;
+
+  // state を復元
+  state.cols    = entry.cols;
+  state.rows    = entry.rows;
+  state.students = entry.students;
+  state.seats    = entry.seats;
+  state.blocked  = entry.blocked || Array.from({ length: entry.rows }, () => Array.from({ length: entry.cols }, () => false));
+  state.pinned   = entry.pinned  || Array.from({ length: entry.rows }, () => Array.from({ length: entry.cols }, () => false));
+  state.showNumber      = entry.showNumber;
+  state.showKana        = entry.showKana;
+  state.showBlackboard  = entry.showBlackboard;
+
+  // UI を復元
+  document.getElementById('class-name').value = entry.className || '';
+  document.getElementById('class-note').value = entry.note      || '';
+  document.getElementById('cols').value        = entry.cols;
+  document.getElementById('rows').value        = entry.rows;
+  document.getElementById('show-number').checked      = entry.showNumber;
+  document.getElementById('show-kana').checked        = entry.showKana;
+  document.getElementById('show-blackboard').checked  = entry.showBlackboard;
+
+  renderAll();
+}
+
+function deleteLog(id) {
+  const logs = getLogs();
+  const entry = logs.find(l => l.id === id);
+  if (!entry) return;
+  if (!confirm(`「${entry.title}」を削除しますか？`)) return;
+  saveLogs(logs.filter(l => l.id !== id));
+  renderLogList();
+}
+
+function renderLogList() {
+  const list = document.getElementById('log-list');
+  const logs = getLogs();
+  list.innerHTML = '';
+
+  if (logs.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'log-empty';
+    em.textContent = '保存済みのログはありません';
+    list.appendChild(em);
+    return;
+  }
+
+  logs.forEach(entry => {
+    const item = document.createElement('div');
+    item.className = 'log-item';
+    item.addEventListener('click', () => restoreLog(entry.id));
+
+    const info = document.createElement('div');
+    info.className = 'log-info';
+
+    const title = document.createElement('div');
+    title.className = 'log-title';
+    title.textContent = entry.title;
+
+    const meta = document.createElement('div');
+    meta.className = 'log-meta';
+    meta.textContent = `${entry.savedAt}　${entry.summary}`;
+
+    const del = document.createElement('button');
+    del.className = 'log-del';
+    del.textContent = '×';
+    del.title = '削除';
+    del.addEventListener('click', e => { e.stopPropagation(); deleteLog(entry.id); });
+
+    info.appendChild(title);
+    info.appendChild(meta);
+    item.appendChild(info);
+    item.appendChild(del);
+    list.appendChild(item);
+  });
+}
+
+// ===== タブ切り替え =====
+let currentTab = 's';
+
+function switchTab(tab) {
+  currentTab = tab;
+  ['t', 's'].forEach(t => {
+    document.getElementById('pane-' + t).classList.toggle('active', t === tab);
+    document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+  });
+  updateSidebarVisibility();
+}
+
+function updateSidebarVisibility() {
+  // data-sidebar属性に基づいてパネルの表示切り替え
+  // student = 生徒側タブ（現教師側の中身）= 自動配置＋固定席
+  // teacher = 教師側タブ（現生徒側の中身）= その他全部＋固定席
+  // both    = 常に表示
+  document.querySelectorAll('[data-sidebar]').forEach(el => {
+    const target = el.dataset.sidebar;
+    if (target === 'both') {
+      el.style.display = '';
+    } else {
+      el.style.display = (target === currentTab) ? '' : 'none';
+    }
+  });
+}
+
+// ===== ズーム =====
+function changeZoom(delta, reset = false) {
+  if (reset) zoom = 1.0;
+  else zoom = Math.min(2.0, Math.max(0.3, zoom + delta));
+  // 両シートに同じスケールを適用
+  document.getElementById('sheet-t').style.transform = `scale(${zoom})`;
+  document.getElementById('sheet-s').style.transform = `scale(${zoom})`;
+  document.getElementById('zoom-display').textContent = Math.round(zoom * 100) + '%';
+}
+
+function updateStudentCount() {
+  document.getElementById('student-count').textContent = state.students.length;
+  document.getElementById('seat-count').textContent    = state.rows * state.cols;
+}
+
+// モーダル外クリックで閉じる
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) {
+      overlay.classList.remove('open');
+      editingCell = null;
+      pinningCell = null;
+    }
+  });
+});
+</script>
+</body>
+</html>
